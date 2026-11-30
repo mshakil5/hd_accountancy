@@ -65,21 +65,21 @@ Route::get('app/version', function () {
     $build = (int) request('build', 0);
 
     if ($platform === 'ios') {
-        $latestVersion = env('IOS_APP_VERSION', '1.0.0');
-        $latestBuild = (int) env('IOS_APP_BUILD', 0);
-        $storeUrl = env('IOS_APP_STORE_URL', '');
+        $latestVersion = config('app_update.ios.version');
+        $latestBuild = config('app_update.ios.build');
+        $storeUrl = config('app_update.ios.store_url');
     } else {
         $platform = 'android';
-        $latestVersion = env('ANDROID_APP_VERSION', '1.0.0');
-        $latestBuild = (int) env('ANDROID_APP_BUILD', 0);
-        $storeUrl = env('ANDROID_STORE_URL', '');
+        $latestVersion = config('app_update.android.version');
+        $latestBuild = config('app_update.android.build');
+        $storeUrl = config('app_update.android.store_url');
     }
 
     $updateAvailable = $build < $latestBuild
         || version_compare($version ?? '0', $latestVersion, '<');
 
     $required = $updateAvailable
-        && filter_var(env('UPDATE_REQUIRED', false), FILTER_VALIDATE_BOOLEAN);
+        && filter_var(config('app_update.required'), FILTER_VALIDATE_BOOLEAN);
 
     return response()->json([
         'update_available' => $updateAvailable,
@@ -90,7 +90,7 @@ Route::get('app/version', function () {
             ? 'A new version of HD Accountancy is available.'
             : 'You are on the latest version.',
         'store_url' => $storeUrl,
-        'remind_later_hours' => 24,
+        'remind_later_hours' => config('app_update.remind_later_hours'),
     ]);
 });
 
