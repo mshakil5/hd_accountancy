@@ -42,6 +42,13 @@
 @media(max-width:560px){.hd-inline-grid{grid-template-columns:1fr}}
 .hd-inline-grid label{display:block;font-size:11px;font-weight:700;color:#334155;margin-bottom:2px}
 .hd-exception.is-resolved{opacity:.65}
+/* ── Extraction progress feedback ── */
+.hd-extract-overlay{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center}
+.hd-extract-overlay.is-active{display:flex}
+.hd-extract-box{background:#fff;border-radius:14px;padding:28px 34px;min-width:300px;max-width:90vw;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.hd-extract-box .spinner-border{width:2.5rem;height:2.5rem}
+.hd-extract-title{margin-top:14px;font-weight:700;font-size:16px}
+.hd-extract-sub{margin-top:6px;color:#64748b;font-size:13px}
 </style>
 
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
@@ -67,13 +74,13 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <form method="POST" action="{{ route('admin.bank-statements.refresh', $import->id) }}" onsubmit="const b=this.querySelector('button'); b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm mr-1\'></span> Checking...'; return true;">
+            <form method="POST" action="{{ route('admin.bank-statements.refresh', $import->id) }}" onsubmit="showHdBusy('Checking statement…', 'Recalculating balances and verification checks. Please wait.'); return true;">
                 @csrf
                 <button type="submit" class="btn btn-outline-secondary btn-sm" title="Re-read the PDF and recalculate the checks and balances. Does NOT delete or re-insert rows (safe to run anytime).">
                     <i class="bi bi-arrow-repeat mr-1"></i> Recalculate checks
                 </button>
             </form>
-            <form method="POST" action="{{ route('admin.bank-statements.rescan-ocr', $import->id) }}" onsubmit="if(!confirm('Re-extract this statement with OCR? All non-approved rows will be replaced with the OCR result and system balances recalculated. Manual corrections to unapproved rows will be lost.')){ return false; } const b=this.querySelector('button'); b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm mr-1\'></span> Extracting with OCR...'; return true;">
+            <form method="POST" action="{{ route('admin.bank-statements.rescan-ocr', $import->id) }}" onsubmit="if(!confirm('Re-extract this statement with OCR? All non-approved rows will be replaced with the OCR result and system balances recalculated. Manual corrections to unapproved rows will be lost.')){ return false; } showHdBusy('Extracting with OCR…', 'Re-reading the PDF and rebuilding transaction rows. This may take a moment.'); return true;">
                 @csrf
                 <button type="submit" class="btn btn-outline-primary btn-sm" title="Re-read the PDF and re-extract rows with OCR, replace extracted rows, and recalculate balances.">
                     <i class="bi bi-cpu mr-1"></i> Re-extract with OCR
@@ -131,11 +138,27 @@
         </div>
     </div>
 </div>
+{{-- Extraction progress --}}
+<div id="hdExtractOverlay" class="hd-extract-overlay" aria-live="polite">
+    <div class="hd-extract-box">
+        <div class="spinner-border text-primary" role="status"></div>
+        <div class="hd-extract-title" data-hd-busy-title>Processing statement…</div>
+        <div class="hd-extract-sub" data-hd-busy-message>Reading the PDF. Please wait.</div>
+    </div>
+</div>
 </div>
 @endsection
 
 @section('script')
 <script>
+function showHdBusy(title, message) {
+  const overlay = document.getElementById('hdExtractOverlay');
+  if (!overlay) return;
+  overlay.querySelector('[data-hd-busy-title]').textContent = title;
+  overlay.querySelector('[data-hd-busy-message]').textContent = message;
+  overlay.classList.add('is-active');
+}
+
 (function(){
   const ws = document.getElementById('hd-ver-workspace');
   if(!ws) return;

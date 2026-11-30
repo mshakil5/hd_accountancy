@@ -108,7 +108,7 @@
                                     <div class="row">
                                         <div class="col-md-6 detail-field">
                                             <label class="detail-label">Invoice Date</label>
-                                            <input type="date" class="form-control" id="invoice_date" name="invoice_date" value="{{ now()->format('Y-m-d') }}">
+                                            <input type="date" class="form-control" id="invoice_date" name="invoice_date" placeholder="Select invoice date">
                                         </div>
                                         <div class="col-md-6 detail-field">
                                             <label class="detail-label">Due Date</label>

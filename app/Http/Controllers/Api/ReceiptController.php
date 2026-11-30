@@ -134,7 +134,7 @@ class ReceiptController extends Controller
         $receipt = Receipt::create([
             'client_id'      => $client->id,
             'receipt_number' => 'RCT-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
-            'receipt_date'   => $request->receipt_date ?? now()->toDateString(),
+            'receipt_date'   => $request->receipt_date,
             'notes'          => $request->notes,
             'status'         => 'pending',
             'created_by'     => $request->user()->id,

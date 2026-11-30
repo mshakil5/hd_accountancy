@@ -102,6 +102,46 @@
             color: #888;
             margin-top: 6px;
         }
+
+        /* Extraction progress feedback */
+        .hd-extract-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: rgba(15, 23, 42, 0.55);
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .hd-extract-overlay.is-active { display: flex; }
+
+        .hd-extract-box {
+            background: #fff;
+            border-radius: 14px;
+            padding: 28px 34px;
+            min-width: 300px;
+            max-width: 90vw;
+            text-align: center;
+            box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+        }
+
+        .hd-extract-box .spinner-border {
+            width: 2.5rem;
+            height: 2.5rem;
+        }
+
+        .hd-extract-title {
+            margin-top: 14px;
+            font-weight: 700;
+            font-size: 16px;
+        }
+
+        .hd-extract-sub {
+            margin-top: 6px;
+            color: #64748b;
+            font-size: 13px;
+        }
     </style>
 
     <section class="content">
@@ -385,6 +425,15 @@
                 </div>
             </div>
         </div>
+
+        {{-- OCR extraction progress --}}
+        <div id="hdOcrOverlay" class="hd-extract-overlay" aria-live="polite">
+            <div class="hd-extract-box">
+                <div class="spinner-border text-primary" role="status"></div>
+                <div class="hd-extract-title">Reading the invoice…</div>
+                <div class="hd-extract-sub">Extracting amounts and supplier details. This may take a few seconds.</div>
+            </div>
+        </div>
     </section>
 @endsection
 
@@ -402,6 +451,16 @@
                 $('.ermsg').html(
                     `<div class='alert alert-warning'><i class='fa fa-lock'></i> This receipt is locked under <strong>${currentStatus.toUpperCase()}</strong> status. No updates allowed.</div>`
                     );
+            }
+
+            // ── OCR extraction feedback ──
+            const ocrBtnHtml = $('#ocrBtn').html() || '';
+            function setOcrBusy(isBusy) {
+                $('#hdOcrOverlay').toggleClass('is-active', isBusy);
+                $('#ocrBtn').prop('disabled', isBusy);
+                $('#ocrBtn').html(isBusy
+                    ? '<i class="fa fa-spinner fa-spin"></i> Extracting…'
+                    : ocrBtnHtml);
             }
 
             // ── File Navigation ──
@@ -442,6 +501,8 @@
                 if (currentFileType !== 'pdf') {
                     return;
                 }
+
+                setOcrBusy(true);
 
                 $.ajax({
                     url: "{{ route('admin.invoice.extractData', '') }}/" + fileId,
@@ -490,6 +551,9 @@
                     },
                     error: function() {
                         toastr.error('Error connecting to extraction service.');
+                    },
+                    complete: function() {
+                        setOcrBusy(false);
                     }
                 });
             }
@@ -547,6 +611,7 @@
 
             // ── Manual OCR Button ──
             $('#ocrBtn').click(function() {
+                if ($(this).prop('disabled')) return;
                 if (files.length === 0) {
                     toastr.warning('No file selected to scan.');
                     return;
