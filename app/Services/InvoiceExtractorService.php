@@ -392,6 +392,43 @@ class InvoiceExtractorService
     }
 
     /**
+     * Royal Bank of Scotland statements: OCR every page and rebuild the transaction table from
+     * word coordinates (skew-corrected, Withdrawn / Paid In / Balance read by column).
+     * Each page comes back as "RBS|date|details|withdrawn|paid in|balance" lines.
+     *
+     * @return array<int, string>
+     */
+    public function extractRbsTextByPage(string $pdfPath, int $dpi = 300): array
+    {
+        $dpi = max(200, min($dpi, 400));
+        $pages = [];
+        try {
+            $tempDir = sys_get_temp_dir();
+            $base = uniqid('pdf_ocr_rbs_');
+            $imagePattern = $tempDir . DIRECTORY_SEPARATOR . $base . '-%d.png';
+            $gsCmd = "{$this->config['ghostscript']} -dSAFER -dBATCH -dNOPAUSE -dTextAlphaBits=4 -dGraphicsAlphaBits=4 -sDEVICE=pnggray -r{$dpi} -sOutputFile=\"{$imagePattern}\" \"{$pdfPath}\" 2>&1";
+            @shell_exec($gsCmd);
+            $images = glob($tempDir . DIRECTORY_SEPARATOR . $base . '-*.png') ?: [];
+            natsort($images);
+
+            foreach ($images as $image) {
+                $pageNo = count($pages) + 1;
+                if (preg_match('/-(\d+)\.png$/', $image, $m)) {
+                    $pageNo = (int) $m[1];
+                }
+                $tsv = (string) @shell_exec("{$this->config['tesseract']} \"{$image}\" stdout -l eng --oem 1 --psm 6 -c preserve_interword_spaces=1 tsv 2>/dev/null");
+                $pages[$pageNo] = \App\Services\BankParsers\RoyalBankOfScotlandParser::textFromTsv($tsv);
+                @unlink($image);
+            }
+            ksort($pages);
+        } catch (\Throwable $e) {
+            Log::error('Royal Bank of Scotland OCR failed', ['error' => $e->getMessage()]);
+        }
+
+        return $pages;
+    }
+
+    /**
      * Rebuild text lines (left→right) from Tesseract TSV word boxes.
      *
      * Virgin / Clydesdale / Yorkshire statements print a right-hand panel (sort code, IBAN, FSCS text,

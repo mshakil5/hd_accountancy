@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Smalot\PdfParser\Parser;
 use App\Services\BankParsers\ParserRegistry;
+use App\Services\BankParsers\RoyalBankOfScotlandParser;
 
 /**
  * Statement verification engine (HD_Bank_Statement_OCR_Verification_Guide).
@@ -135,6 +136,13 @@ class BankStatementVerificationService
             if (empty($ocrPages)) {
                 $blob = trim((string) $extractor->extractRawText($path));
                 $ocrPages = $blob !== '' ? [1 => $blob] : [];
+            }
+            // Royal Bank of Scotland scans: re-read the table by word coordinates (own parser).
+            if (!empty($ocrPages) && RoyalBankOfScotlandParser::matches(implode("\n", $ocrPages))) {
+                $rbsPages = $extractor->extractRbsTextByPage($path);
+                if (!empty($rbsPages)) {
+                    $ocrPages = $rbsPages;
+                }
             }
             if (!empty($ocrPages)) {
                 $candidate = $this->evaluatePages($ocrPages, true);
@@ -658,6 +666,10 @@ class BankStatementVerificationService
                 'message' => 'This statement was read with OCR, which loses the page/row layout. Check every row against the original PDF before verifying.',
             ]);
         }
+        // The ledger outranks a scraped summary line: when the first row carries a
+        // printed balance, the opening is whatever makes that row add up. A summary
+        // figure read from the wrong place used to shift every row below it.
+        $analysis = $this->deriveOpeningFromFirstRow($import, $analysis, $entries);
         $entries = $this->calculateSystemBalancesAndAutofill($import, $analysis, $entries);
         [$opening, $closing, $calculated, $difference] = $this->checkBalances($import, $analysis, $entries);
         $this->checkRunningBalances($import, $entries);
@@ -1081,6 +1093,58 @@ class BankStatementVerificationService
         }
 
         return $chronological;
+    }
+
+    /**
+     * Opening balance taken from the first row's printed balance instead of the
+     * statement summary text.
+     *
+     * The summary figure is the only number in the import that is not backed by
+     * another number: a mis-scrape (a row balance read as the opening) silently
+     * shifts the whole running-balance column and every gap badge with it. The
+     * first printed balance minus its own amount is self-correcting, so it wins
+     * whenever the two disagree. The disagreement is kept in the audit trail so
+     * a statement that really is missing leading rows is still visible.
+     */
+    private function deriveOpeningFromFirstRow(BankImport $import, array $analysis, $entries): array
+    {
+        if (count($entries) === 0) {
+            return $analysis;
+        }
+
+        $printed = $analysis['opening_balance'] ?? null;
+        $chronological = $this->sortChronologically($entries, $printed !== null ? (float) $printed : null);
+
+        $anchor = null;
+        foreach ($chronological as $row) {
+            if (($row->balance_after ?? null) !== null && ($row->amount ?? null) !== null) {
+                $anchor = $row;
+                break;
+            }
+        }
+        if ($anchor === null) {
+            return $analysis;
+        }
+
+        $derived = round((float) $anchor->balance_after - (float) $anchor->amount, 2);
+        if ($printed !== null && abs((float) $printed - $derived) < 0.01) {
+            return $analysis;
+        }
+
+        $analysis['opening_balance'] = $derived;
+        $analysis['opening_balance_source'] = 'derived';
+
+        // Not an AUTO_CODES entry: it fires once, when the anchor changes, and then
+        // the stored opening matches the ledger so it leaves a single audit note.
+        $this->exception($import->id, [
+            'code' => 'opening_balance_from_first_row',
+            'severity' => 'warning',
+            'message' => 'The opening balance was taken from the first row\'s printed balance instead of the statement summary, so the running balance follows the rows.',
+            'source_value' => 'summary=' . ($printed !== null ? number_format((float) $printed, 2, '.', '') : 'n/a')
+                . ' derived=' . number_format($derived, 2, '.', ''),
+        ]);
+
+        return $analysis;
     }
 
     private function calculateSystemBalancesAndAutofill(BankImport $import, array $analysis, $entries)

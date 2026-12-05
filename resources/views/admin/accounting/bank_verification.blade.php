@@ -269,6 +269,9 @@ function showHdBusy(title, message) {
     const amount = row ? (row.dataset.amount || '') : '';
     const balance = row ? (row.dataset.balance || '') : '';
     const addUrl = rowsBox.dataset.addUrl;
+    // Pre-filled so an edit never forces the accountant to retype a reason;
+    // both are plain text inputs, so the text can still be replaced.
+    const defaultReason = isAdd ? 'Missing from extraction' : 'Corrected against printed PDF balance';
 
     const fields = isDelete ? '' :
       '<div class="hd-inline-grid">' +
@@ -281,7 +284,7 @@ function showHdBusy(title, message) {
         '<div><label>PDF Balance <span class="text-muted">(optional)</span></label>' +
           '<input type="number" step="0.01" name="balance_after" value="' + esc(isAdd ? '' : balance) + '" class="form-control form-control-sm" placeholder="Leave blank to remove"></div>' +
         '<div><label>Reason <span class="text-danger">*</span></label>' +
-          '<input type="text" name="reason" value="' + esc(isAdd ? 'Missing from extraction' : '') + '" required maxlength="1000" class="form-control form-control-sm" placeholder="' + (isAdd ? 'Missing from extraction' : 'Corrected typo in amount / description') + '"></div>' +
+          '<input type="text" name="reason" value="' + esc(defaultReason) + '" required maxlength="1000" class="form-control form-control-sm" placeholder="' + esc(defaultReason) + '"></div>' +
       '</div>';
 
     const summary = isDelete
